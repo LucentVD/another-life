@@ -11366,11 +11366,13 @@ function musicRamp(secs){
   clearInterval(MUSIC.fadeT); const a = MUSIC.el, from = a.volume, n = Math.max(1, Math.round(secs*20)); let i = 0;
   MUSIC.fadeT = setInterval(()=>{ i++; try{ a.volume = Math.min(1, Math.max(0, from + (v-from)*i/n)); }catch(e){} if(i>=n) clearInterval(MUSIC.fadeT); }, 50);
 }
+/* the sound engine can be asleep even while the song is "playing": wake it on any tap */
+function musicWake(){ if(MUSIC.ctx && MUSIC.ctx.state!=='running' && MUSIC.ctx.state!=='closed'){ try{ MUSIC.ctx.resume().catch(()=>{}); }catch(e){} } }
 function musicStart(){
   if(!PREFS.music || document.hidden) return;
   musicSetup(); if(!MUSIC.el) return;
   clearTimeout(MUSIC.timer);
-  if(MUSIC.ctx && MUSIC.ctx.state!=='running') MUSIC.ctx.resume().catch(()=>{});
+  musicWake();
   if(MUSIC.on && !MUSIC.el.paused) return;
   MUSIC.on = true;
   const p = MUSIC.el.play();
@@ -11389,8 +11391,9 @@ function musicMood(m, secs){ if(MUSIC.mood===m) return; MUSIC.mood = m; if(MUSIC
 function setMusic(on){ PREFS.music = !!on; savePrefs(); if(on) musicStart(); else musicStop(.5); }
 function setMusicVol(k){ if(!MUSIC_VOLS[k]) return; PREFS.vol = k; savePrefs(); if(MUSIC.on) musicRamp(.4); }
 (function(){
-  const kick = ()=>{ if(PREFS.music && !(MUSIC.on && MUSIC.el && !MUSIC.el.paused)) musicStart(); };
-  ['pointerdown','keydown','touchend'].forEach(ev=>document.addEventListener(ev, kick, {passive:true, capture:true}));
+  // phones only allow sound once a tap has finished (finger up), so listen for those moments
+  const kick = ()=>{ if(!PREFS.music) return; musicWake(); if(!(MUSIC.on && MUSIC.el && !MUSIC.el.paused)) musicStart(); };
+  ['pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev, kick, {passive:true, capture:true}));
   document.addEventListener('visibilitychange', ()=>{
     if(document.hidden){ if(MUSIC.on){ MUSIC.resume = true; musicStop(.25); } }
     else if(MUSIC.resume){ MUSIC.resume = false; musicStart(); }
